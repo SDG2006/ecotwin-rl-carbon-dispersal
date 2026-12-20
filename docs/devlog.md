@@ -20,3 +20,10 @@
 
 \- Learned: attach border roads (grid.attach-length) so trips have a start and an end
 
+Day 3 - Reading the traffic from Python
+Built: virtual environment, requirements.txt, run_baseline.py that counts waiting cars every 10 s
+Learned: traci lets Python read a running SUMO simulation
+Day 4 - Baseline emissions
+Built: baseline script now logs waiting cars and CO2 to results/baseline.csv
+Result: with fixed-timer lights, average waiting cars = 49.10 and total CO2 = 58,136 g over 300 s. The RL agent must beat both
+
