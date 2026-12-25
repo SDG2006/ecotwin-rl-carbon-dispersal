@@ -27,3 +27,10 @@ Day 4 - Baseline emissions
 Built: baseline script now logs waiting cars and CO2 to results/baseline.csv
 Result: with fixed-timer lights, average waiting cars = 49.10 and total CO2 = 58,136 g over 300 s. The RL agent must beat both
 
+
+
+## Day 6 and 7 - PPO training and cleanup
+
+- Built: EcoTwin wrapper, PPO training script and evaluation script for the 4 traffic lights
+- Broke: a second training script landed in the wrong folder, so I removed it
+- Learned: keep one training script, and compare policies on the same SUMO seeds
