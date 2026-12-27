@@ -6,3 +6,4 @@ sumo-rl==1.4.5
 pettingzoo==1.24.3
 torch==2.15.0
 supersuit==3.11.0
+matplotlib==3.11.2
