@@ -1,0 +1,23 @@
+{
+  "algorithm": "PPO",
+  "policy": "MlpPolicy [64, 64] (shared across 4 traffic lights)",
+  "timesteps_this_run": 30000,
+  "total_timesteps_trained": 30720,
+  "resumed_from": null,
+  "n_envs": 4,
+  "seed": 42,
+  "n_steps_per_env": 256,
+  "batch_size": 64,
+  "learning_rate": 0.0003,
+  "gamma": 0.99,
+  "ent_coef": 0.01,
+  "wall_time_seconds": 1283.3,
+  "steps_per_second": 23.4,
+  "model_path": "rl/models/ppo_ecotwin.zip",
+  "versions": {
+    "python": "3.12.10",
+    "stable_baselines3": "2.9.2",
+    "sumo_rl": "1.4.5",
+    "gymnasium": "1.4.0"
+  }
+}
