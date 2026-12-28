@@ -34,3 +34,8 @@ Result: with fixed-timer lights, average waiting cars = 49.10 and total CO2 = 58
 - Built: EcoTwin wrapper, PPO training script and evaluation script for the 4 traffic lights
 - Broke: a second training script landed in the wrong folder, so I removed it
 - Learned: keep one training script, and compare policies on the same SUMO seeds
+
+## Day 9 - Trained model
+
+- Built: added the trained PPO model so others can reproduce the results
+- Learned: keep the model with the code that evaluates it
