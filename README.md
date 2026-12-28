@@ -59,6 +59,22 @@ python -m venv .venv
 
 > Default flags without `--out` / `--log-dir`: `rl\train_ppo.py` defaults to `--timesteps 20000 --n-envs 4` and saves to `rl\models\ppo_ecotwin.zip` and `results\ppo\`; `rl\evaluate.py` defaults to `--seeds 23423,1,2,3,4` and writes `results\eval_results.csv`.
 
+## Live Dashboard
+
+A **FastAPI** + WebSocket backend ([api/server.py](api/server.py)) streams two live SUMO simulations side by side (**Fixed timer** vs. **PPO agent** using `rl/models/ppo_ecotwin.zip`) to a single-page frontend ([frontend/index.html](frontend/index.html)).
+
+Start the dashboard from the repo root:
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn api.server:app
+```
+
+Then open <http://127.0.0.1:8000>. See [api/README.md](api/README.md) for endpoints and WebSocket commands.
+
+- Shows real SUMO roads, moving vehicles (green moving, red stopped), traffic-light colours, CO2 emissions heatmaps, live waiting-car and CO2 counters, a live comparison banner, and a waiting-cars chart.
+- Includes Start, Pause, Restart, speed (`1x`, `2x`, `5x`), and seed (`23423, 1, 2, 3, 4`) controls.
+- Uses the same `EcoTwinEnv` metric calculations as `results/eval_results.csv` (nothing is hard-coded).
+
 ## Limitations
 
 - Small 2×2 grid with 4 traffic lights only.
@@ -68,6 +84,4 @@ python -m venv .venv
 
 ## Planned (Not Built Yet)
 
-- **FastAPI** backend (`api/` is currently a placeholder).
-- **Dashboard** frontend (`frontend/` is currently a placeholder).
 - **Docker** setup.

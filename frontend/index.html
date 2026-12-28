@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoTwin — Climate-Tech Traffic Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    :root {
+      /* Near-black midnight navy canvas */
+      --bg: #03060f;
+      --bg-deep: #060b18;
+      --panel: #091124;
+      --panel-elev: #0e1932;
+      --panel-head: #0f1b36;
+      --border: #172748;
+      --border-hi: #28406e;
+      --text: #f5f8ff;
+      --text-soft: #d1dcf0;
+      --muted: #889ec2;
+
+      /* Bold side identities */
+      --fixed: #ffaa1e;
+      --fixed-soft: #ffd275;
+      --fixed-glow: rgba(255, 170, 30, 0.34);
+      --ppo: #00e8d6;
+      --ppo-soft: #8bfaf0;
+      --ppo-glow: rgba(0, 232, 214, 0.36);
+
+      /* Vehicle & signal hues (kept distinct from violet-magenta-orange CO2 heat) */
+      --car-move: #22c55e;
+      --car-stop: #ff3b47;
+      --sig-yellow: #facc15;
+
+      /* Typography */
+      --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      width: 100%;
+      background:
+        radial-gradient(960px 460px at 16% -4%, rgba(255, 170, 30, 0.14), transparent 62%),
+        radial-gradient(960px 460px at 84% -4%, rgba(0, 232, 214, 0.15), transparent 62%),
+        radial-gradient(700px 420px at 50% 108%, rgba(147, 51, 234, 0.12), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--font-display);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 9px 11px 9px;
+    }
+
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.78); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    /* ---------- Hero Command Topbar ---------- */
+    .topbar {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+      background:
+        linear-gradient(90deg, rgba(255, 170, 30, 0.07) 0%, rgba(9, 17, 36, 0.96) 28%, rgba(9, 17, 36, 0.96) 72%, rgba(0, 232, 214, 0.08) 100%);
+      border: 1px solid var(--border-hi);
+      border-radius: 11px;
+      padding: 8px 14px 10px;
+      flex-shrink: 0;
+      overflow: hidden;
+      box-shadow:
+        0 10px 32px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      animation: panelIn 0.32s ease-out;
+    }
+
+    /* Hairline progress bar built into the topbar bottom edge */
+    .top-progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--fixed), var(--ppo));
+      box-shadow: 0 0 14px rgba(0, 232, 214, 0.72), 0 0 6px rgba(255, 170, 30, 0.45);
+      transition: width 0.22s linear;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(0, 232, 214, 0.22), rgba(255, 170, 30, 0.18));
+      border: 1px solid rgba(0, 232, 214, 0.52);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow:
+        0 0 16px rgba(0, 232, 214, 0.2),
+        inset 0 0 12px rgba(0, 232, 214, 0.14);
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+
+    .brand h1 em {
+      font-style: normal;
+      color: var(--ppo);
+      text-shadow: 0 0 14px rgba(0, 232, 214, 0.55);
+    }
+
+    .brand small {
+      display: block;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Hero comparison KPI strip (visual centerpiece) */
+    .banner {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background:
+        linear-gradient(90deg, rgba(255, 170, 30, 0.08) 0%, rgba(5, 10, 22, 0.88) 45%, rgba(0, 232, 214, 0.09) 100%);
+      border: 1px solid rgba(0, 232, 214, 0.34);
+      border-radius: 9px;
+      padding: 4px 12px;
+      font-variant-numeric: tabular-nums;
+      box-shadow:
+        0 0 22px rgba(0, 232, 214, 0.12),
+        inset 0 0 18px rgba(0, 232, 214, 0.05);
+    }
+
+    .banner.neutral {
+      padding: 9px 14px;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      border-color: var(--border);
+      box-shadow: none;
+    }
+
+    .banner-lead {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--text-soft);
+      padding-right: 8px;
+      white-space: nowrap;
+      border-right: 1px solid var(--border-hi);
+    }
+
+    .hero-kpi {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 3px 12px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      min-width: 0;
+      transition: background-color 0.25s, border-color 0.25s, box-shadow 0.25s;
+    }
+
+    .hero-kpi.good {
+      background: rgba(0, 232, 214, 0.12);
+      border-color: rgba(0, 232, 214, 0.48);
+      box-shadow: 0 0 16px rgba(0, 232, 214, 0.18), inset 0 0 10px rgba(0, 232, 214, 0.08);
+    }
+
+    .hero-kpi.bad {
+      background: rgba(255, 170, 30, 0.13);
+      border-color: rgba(255, 170, 30, 0.5);
+      box-shadow: 0 0 16px rgba(255, 170, 30, 0.16), inset 0 0 10px rgba(255, 170, 30, 0.07);
+    }
+
+    .hero-kpi-meta {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .hero-kpi-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .hero-kpi-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+
+    .hero-kpi-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .hero-kpi.good .hero-kpi-val {
+      color: var(--ppo);
+      text-shadow: 0 0 14px rgba(0, 232, 214, 0.65);
+    }
+
+    .hero-kpi.bad .hero-kpi-val {
+      color: var(--fixed-soft);
+      text-shadow: 0 0 14px rgba(255, 170, 30, 0.55);
+    }
+
+    .clock-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--panel-elev);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-pill.live {
+      color: var(--ppo-soft);
+      border-color: rgba(0, 232, 214, 0.55);
+      background: rgba(0, 232, 214, 0.14);
+      box-shadow: 0 0 12px rgba(0, 232, 214, 0.22);
+    }
+
+    .status-pill.live .status-dot {
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    .status-pill.paused {
+      color: #fde68a;
+      border-color: rgba(250, 204, 21, 0.42);
+      background: rgba(250, 204, 21, 0.11);
+    }
+
+    .status-pill.done {
+      color: #93c5fd;
+      border-color: rgba(59, 130, 246, 0.45);
+      background: rgba(59, 130, 246, 0.13);
+    }
+
+    .status-pill.error {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.48);
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    .clock {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+    }
+
+    /* ---------- Hero Side-by-Side Maps ---------- */
+    .maps-row {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+      animation: panelIn 0.4s ease-out;
+    }
+
+    /* Subtle centered VS divider badge on the seam */
+    .vs-badge {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 620;
+      pointer-events: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text);
+      background: linear-gradient(135deg, #1b170e 0%, #091124 50%, #072226 100%);
+      border: 1.5px solid transparent;
+      box-shadow:
+        -3px 0 14px rgba(255, 170, 30, 0.38),
+        3px 0 14px rgba(0, 232, 214, 0.42),
+        0 6px 18px rgba(0, 0, 0, 0.85),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    }
+
+    .map-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+    }
+
+    .map-card.fixed {
+      border-color: rgba(255, 170, 30, 0.28);
+      border-top: 3px solid var(--fixed);
+      box-shadow:
+        0 12px 34px rgba(0, 0, 0, 0.5),
+        0 -2px 24px rgba(255, 170, 30, 0.16),
+        inset 0 1px 0 rgba(255, 210, 117, 0.35);
+    }
+
+    .map-card.ppo {
+      border-color: rgba(0, 232, 214, 0.3);
+      border-top: 3px solid var(--ppo);
+      box-shadow:
+        0 12px 34px rgba(0, 0, 0, 0.5),
+        0 -2px 26px rgba(0, 232, 214, 0.2),
+        inset 0 1px 0 rgba(139, 250, 240, 0.38);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .map-card.fixed .card-header {
+      background: linear-gradient(90deg, rgba(255, 170, 30, 0.18) 0%, rgba(12, 21, 43, 0.96) 55%, #0a1224 100%);
+      border-bottom-color: rgba(255, 170, 30, 0.22);
+    }
+
+    .map-card.ppo .card-header {
+      background: linear-gradient(90deg, rgba(0, 232, 214, 0.18) 0%, rgba(9, 23, 42, 0.96) 55%, #091225 100%);
+      border-bottom-color: rgba(0, 232, 214, 0.24);
+    }
+
+    .side-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .side-tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .map-card.fixed .side-tag {
+      color: var(--fixed-soft);
+      background: rgba(255, 170, 30, 0.18);
+      border: 1px solid rgba(255, 170, 30, 0.55);
+      box-shadow: 0 0 10px rgba(255, 170, 30, 0.22);
+    }
+
+    .map-card.ppo .side-tag {
+      color: var(--ppo-soft);
+      background: rgba(0, 232, 214, 0.16);
+      border: 1px solid rgba(0, 232, 214, 0.56);
+      box-shadow: 0 0 10px rgba(0, 232, 214, 0.24);
+    }
+
+    .side-title h2 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .side-title span {
+      display: block;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .counters {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .counter {
+      text-align: right;
+      line-height: 1.05;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(3, 6, 15, 0.68);
+      border: 1px solid var(--border);
+      min-width: 112px;
+    }
+
+    .map-card.fixed .counter {
+      border-color: rgba(255, 170, 30, 0.22);
+    }
+
+    .map-card.ppo .counter {
+      border-color: rgba(0, 232, 214, 0.25);
+    }
+
+    .counter-label {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .counter-value {
+      font-family: var(--font-mono);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .map-card.fixed .counter-value.accent {
+      color: var(--fixed-soft);
+      text-shadow: 0 0 14px rgba(255, 170, 30, 0.52);
+    }
+
+    .map-card.ppo .counter-value.accent {
+      color: var(--ppo);
+      text-shadow: 0 0 14px rgba(0, 232, 214, 0.56);
+    }
+
+    .counter-sub {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .map-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #040814;
+    }
+
+    .map {
+      height: 100%;
+      width: 100%;
+      background: #040814;
+    }
+
+    .leaflet-container {
+      background: #040814;
+      font-family: var(--font-display);
+    }
+
+    .leaflet-control-attribution {
+      display: none;
+    }
+
+    .leaflet-heatmap-layer {
+      pointer-events: none;
+    }
+
+    .leaflet-bar {
+      border: 1px solid var(--border-hi) !important;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5) !important;
+      border-radius: 7px !important;
+      overflow: hidden;
+    }
+
+    .leaflet-bar a {
+      background: rgba(11, 17, 27, 0.92) !important;
+      color: var(--text-soft) !important;
+      border-bottom-color: var(--border) !important;
+      width: 24px !important;
+      height: 24px !important;
+      line-height: 24px !important;
+      font-size: 14px !important;
+    }
+
+    .leaflet-bar a:hover {
+      background: #1b283c !important;
+      color: #fff !important;
+    }
+
+    /* Oriented car markers (green moving, red stopped) */
+    .veh-icon {
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+
+    .veh-body {
+      width: 13px;
+      height: 7px;
+      border-radius: 2.5px;
+      border: 1px solid rgba(5, 8, 13, 0.95);
+      position: relative;
+      transform-origin: center center;
+      transition: background-color 0.14s linear, box-shadow 0.14s linear;
+    }
+
+    .veh-body::after {
+      content: "";
+      position: absolute;
+      right: 1.4px;
+      top: 1px;
+      bottom: 1px;
+      width: 2.8px;
+      border-radius: 1px;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    .veh-body.moving {
+      background: var(--car-move);
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.65);
+    }
+
+    .veh-body.stopped {
+      background: var(--car-stop);
+      box-shadow: 0 0 9px rgba(239, 68, 68, 0.95);
+      border-color: rgba(255, 224, 224, 0.5);
+    }
+
+    /* Distinct metallic 3-lens signal housings (compact, zero overlap) */
+    .sig-icon {
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+
+    .sig-housing {
+      width: 8px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #111827 0%, #070b12 100%);
+      border: 1.2px solid #8a9cb5;
+      padding: 1.5px 1px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.88);
+    }
+
+    .sig-lens {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #1b2432;
+    }
+
+    .sig-housing.state-red .lens-r {
+      background: #ff4545;
+      box-shadow: 0 0 6px 1.8px rgba(239, 68, 68, 0.98);
+    }
+
+    .sig-housing.state-yellow .lens-y {
+      background: #fde047;
+      box-shadow: 0 0 6px 1.8px rgba(250, 204, 21, 0.98);
+    }
+
+    .sig-housing.state-green .lens-g {
+      background: #22c55e;
+      box-shadow: 0 0 6px 1.8px rgba(34, 197, 94, 0.98);
+    }
+
+    /* Real SUMO junction IDs */
+    .junc-label {
+      background: rgba(7, 11, 18, 0.72);
+      border: 1px solid rgba(100, 116, 139, 0.32);
+      border-radius: 3px;
+      pointer-events: none;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 12px;
+      color: rgba(226, 232, 240, 0.82);
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    /* Non-clashing scientific legend footer */
+    .map-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 4px 11px;
+      border-top: 1px solid var(--border);
+      background: #060b18;
+      font-size: 10.5px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .legend-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-soft);
+      white-space: nowrap;
+    }
+
+    .mini-car {
+      width: 11px;
+      height: 5.5px;
+      border-radius: 2px;
+      display: inline-block;
+      border: 1px solid rgba(0, 0, 0, 0.85);
+    }
+
+    .mini-car.moving {
+      background: var(--car-move);
+      box-shadow: 0 0 4px rgba(34, 197, 94, 0.55);
+    }
+
+    .mini-car.stopped {
+      background: var(--car-stop);
+      box-shadow: 0 0 5px rgba(239, 68, 68, 0.72);
+    }
+
+    .mini-sig {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 1.2px;
+      padding: 1.4px;
+      border-radius: 2px;
+      background: #070b12;
+      border: 1px solid #8a9cb5;
+    }
+
+    .mini-sig i {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      display: block;
+    }
+
+    .heat-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-soft);
+      white-space: nowrap;
+    }
+
+    .heat-scale-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--muted);
+    }
+
+    /* Vivid CO2 plume palette: Violet -> Magenta -> Orange */
+    .heat-bar {
+      width: 78px;
+      height: 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(90deg, #4c1d95 0%, #9333ea 30%, #e81cff 58%, #ff5a1f 84%, #ffb74d 100%);
+      box-shadow: 0 0 10px rgba(232, 28, 255, 0.35);
+      display: inline-block;
+    }
+
+    /* ---------- Bottom Row: Telemetry Chart + Command Dock ---------- */
+    .bottom-row {
+      height: 146px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 336px;
+      gap: 10px;
+      animation: panelIn 0.48s ease-out;
+    }
+
+    .chart-card,
+    .controls-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 7px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.34);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 10.5px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .section-head strong {
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .chart-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .chart-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      color: var(--text-soft);
+    }
+
+    .chart-pill i {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .chart-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .controls-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-height: 0;
+      justify-content: center;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+
+    button,
+    select {
+      font-family: var(--font-display);
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 7px;
+      border: 1px solid var(--border-hi);
+      background: var(--panel-elev);
+      color: var(--text);
+      padding: 5px 8px;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    button svg {
+      width: 12.5px;
+      height: 12.5px;
+      flex-shrink: 0;
+    }
+
+    button:hover:not(:disabled),
+    select:hover:not(:disabled) {
+      border-color: #466085;
+      background: #182336;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: rgba(0, 232, 214, 0.16);
+      border-color: rgba(0, 232, 214, 0.56);
+      color: var(--ppo-soft);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: rgba(0, 232, 214, 0.26);
+    }
+
+    button.heat-toggle-btn.toggle-on {
+      background: rgba(147, 51, 234, 0.3);
+      border-color: rgba(232, 28, 255, 0.65);
+      color: #f5d0fe;
+      box-shadow: 0 0 12px rgba(232, 28, 255, 0.28);
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .control-row label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .speed-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+      width: 202px;
+    }
+
+    .speed-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 3.5px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    .speed-btn:hover:not(:disabled) {
+      background: #162032;
+      color: var(--text);
+    }
+
+    .speed-btn.active {
+      background: var(--ppo);
+      color: #022024;
+      font-weight: 700;
+      box-shadow: 0 0 12px rgba(0, 232, 214, 0.55);
+    }
+
+    .seed-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 202px;
+    }
+
+    select {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4.5px 6px;
+      background: var(--bg-deep);
+    }
+
+    .heat-toggle-btn {
+      padding: 4.5px 8px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .dock-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      min-height: 12px;
+      line-height: 12px;
+    }
+
+    .dock-meta:empty {
+      display: none;
+    }
+
+    .error-note {
+      color: #fca5a5;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .error-note:empty {
+      display: none;
+    }
+
+    /* ---------- Laptop 1280x720 / 1366x768 tuning ---------- */
+    @media (max-height: 780px) and (min-width: 961px) {
+      .app {
+        gap: 6px;
+        padding: 6px 10px 6px;
+      }
+
+      .topbar {
+        padding: 5px 12px 7px;
+      }
+
+      .hero-kpi-val {
+        font-size: 18px;
+      }
+
+      .card-header {
+        padding: 5px 11px;
+      }
+
+      .counter {
+        min-width: 104px;
+        padding: 2px 8px;
+      }
+
+      .counter-value {
+        font-size: 19px;
+      }
+
+      .bottom-row {
+        height: 132px;
+      }
+
+      .chart-card,
+      .controls-card {
+        padding: 6px 11px 6px;
+      }
+
+      .controls-body {
+        gap: 5px;
+      }
+
+      .btn-row button {
+        padding: 4.5px 6px;
+      }
+
+      .map-footer {
+        padding: 3px 10px;
+        font-size: 10px;
+      }
+    }
+
+    /* ---------- Narrow screens / Tablet / Split-window ---------- */
+    @media (max-width: 960px) {
+      html,
+      body {
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      .app {
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .topbar {
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+      }
+
+      .banner {
+        grid-column: 1 / -1;
+        order: 3;
+        flex-wrap: wrap;
+      }
+
+      .vs-badge {
+        display: none;
+      }
+
+      .maps-row {
+        grid-template-columns: 1fr;
+        flex: none;
+      }
+
+      .map-card {
+        height: 410px;
+      }
+
+      .bottom-row {
+        height: auto;
+        grid-template-columns: 1fr;
+      }
+
+      .chart-card {
+        height: 205px;
+      }
+
+      .controls-card {
+        min-height: 142px;
+      }
+
+      .speed-group,
+      .seed-controls {
+        width: 214px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .card-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
+      }
+
+      .counters {
+        width: 100%;
+      }
+
+      .counter {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+      }
+
+      .counter-value {
+        font-size: 18px;
+      }
+
+      .hero-kpi {
+        flex: 1;
+        justify-content: space-between;
+      }
+
+      .banner-lead {
+        display: none;
+      }
+
+      .map-card {
+        height: 360px;
+      }
+
+      .speed-group,
+      .seed-controls {
+        width: 170px;
+      }
+
+      .chart-pills {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Hero Command Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+            <path d="M8 3v18M16 3v18M3 8h18M3 16h18" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="2.2" fill="#ffaa1e"/>
+            <circle cx="16" cy="8" r="2.2" fill="#00e8d6"/>
+            <circle cx="8" cy="16" r="2.2" fill="#00e8d6"/>
+            <circle cx="16" cy="16" r="2.2" fill="#ffaa1e"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Eco<em>Twin</em></h1>
+          <small>Command Center · 2×2 SUMO</small>
+        </div>
+      </div>
+
+      <div id="banner" class="banner neutral">
+        Waiting for first 10 s sample…
+      </div>
+
+      <div class="clock-wrap">
+        <span id="statusPill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="statusText">Connecting</span>
+        </span>
+        <span id="clock" class="clock">0 / 300 s</span>
+      </div>
+
+      <div class="top-progress-track" aria-hidden="true">
+        <div id="progressFill" class="top-progress-fill"></div>
+      </div>
+    </header>
+
+    <!-- Side-by-Side Hero Maps -->
+    <main class="maps-row">
+      <div class="vs-badge" aria-hidden="true">VS</div>
+
+      <section class="map-card fixed">
+        <div class="card-header">
+          <div class="side-title">
+            <span class="side-tag">Baseline</span>
+            <div>
+              <h2>Fixed timer</h2>
+              <span>Default SUMO signal cycle</span>
+            </div>
+          </div>
+          <div class="counters">
+            <div class="counter">
+              <div class="counter-label">Avg waiting cars</div>
+              <div id="fixedHalting" class="counter-value accent">0.00</div>
+              <div id="fixedNow" class="counter-sub">now: 0 stopped</div>
+            </div>
+            <div class="counter">
+              <div class="counter-label">Total CO₂ (g)</div>
+              <div id="fixedCo2" class="counter-value">0.00</div>
+              <div class="counter-sub">cumulative</div>
+            </div>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <div id="mapFixed" class="map"></div>
+        </div>
+        <div class="map-footer">
+          <div class="legend-group">
+            <span class="legend-item"><span class="mini-car moving"></span>Moving</span>
+            <span class="legend-item"><span class="mini-car stopped"></span>Stopped</span>
+            <span class="legend-item">
+              <span class="mini-sig" aria-hidden="true">
+                <i style="background:#ef4444"></i>
+                <i style="background:#facc15"></i>
+                <i style="background:#22c55e"></i>
+              </span>
+              Signal
+            </span>
+          </div>
+          <div class="heat-legend">
+            <span>CO₂ emissions:</span>
+            <span class="heat-scale-wrap">
+              <span>0</span>
+              <span class="heat-bar"></span>
+              <span>10k+ mg/s</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="map-card ppo">
+        <div class="card-header">
+          <div class="side-title">
+            <span class="side-tag">AI Policy</span>
+            <div>
+              <h2>PPO agent</h2>
+              <span>Shared RL policy · 4 lights</span>
+            </div>
+          </div>
+          <div class="counters">
+            <div class="counter">
+              <div class="counter-label">Avg waiting cars</div>
+              <div id="ppoHalting" class="counter-value accent">0.00</div>
+              <div id="ppoNow" class="counter-sub">now: 0 stopped</div>
+            </div>
+            <div class="counter">
+              <div class="counter-label">Total CO₂ (g)</div>
+              <div id="ppoCo2" class="counter-value">0.00</div>
+              <div class="counter-sub">cumulative</div>
+            </div>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <div id="mapPpo" class="map"></div>
+        </div>
+        <div class="map-footer">
+          <div class="legend-group">
+            <span class="legend-item"><span class="mini-car moving"></span>Moving</span>
+            <span class="legend-item"><span class="mini-car stopped"></span>Stopped</span>
+            <span class="legend-item">
+              <span class="mini-sig" aria-hidden="true">
+                <i style="background:#ef4444"></i>
+                <i style="background:#facc15"></i>
+                <i style="background:#22c55e"></i>
+              </span>
+              Signal
+            </span>
+          </div>
+          <div class="heat-legend">
+            <span>CO₂ emissions:</span>
+            <span class="heat-scale-wrap">
+              <span>0</span>
+              <span class="heat-bar"></span>
+              <span>10k+ mg/s</span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Telemetry Chart + Command Dock -->
+    <footer class="bottom-row">
+      <div class="chart-card">
+        <div class="section-head">
+          <strong>Waiting cars right now <span style="color:var(--muted);font-weight:400;">(speed &lt; 0.1 m/s)</span></strong>
+          <div class="chart-pills">
+            <span class="chart-pill"><i style="background:var(--fixed)"></i>Fixed: <span id="chartFixedNow">0</span></span>
+            <span class="chart-pill"><i style="background:var(--ppo)"></i>PPO: <span id="chartPpoNow">0</span></span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="waitChart"></canvas>
+        </div>
+      </div>
+
+      <div class="controls-card">
+        <div class="section-head">
+          <strong>Command Controls</strong>
+          <span style="font-family:var(--font-mono);white-space:nowrap;">
+            <span id="seedLabel">seed 23423</span>
+            <span style="opacity:0.45;margin:0 4px;">·</span>
+            <span id="progressPct" style="color:var(--ppo-soft);">0%</span>
+          </span>
+        </div>
+        <div class="controls-body">
+          <div class="btn-row">
+            <button id="btnStart" class="primary">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8V4z"></path></svg>
+              Start
+            </button>
+            <button id="btnPause">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"></path></svg>
+              Pause
+            </button>
+            <button id="btnRestart">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+              Restart
+            </button>
+          </div>
+
+          <div class="control-row">
+            <label>Playback speed</label>
+            <div class="speed-group">
+              <button class="speed-btn active" data-speed="1">1x</button>
+              <button class="speed-btn" data-speed="2">2x</button>
+              <button class="speed-btn" data-speed="5">5x</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <label for="seedSelect">Seed / Heat</label>
+            <div class="seed-controls">
+              <select id="seedSelect" aria-label="SUMO seed">
+                <option value="23423">23423 (default)</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+              <button id="btnHeatmap" class="heat-toggle-btn toggle-on" title="Toggle CO2 emissions heatmap">
+                CO₂ on
+              </button>
+            </div>
+          </div>
+
+          <div id="errorNote" class="error-note dock-meta"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin=""></script>
+  <script>
+    (() => {
+      // Max single-vehicle CO2 observed in 300 s SUMO runs is ~11,800 mg/s.
+      const CO2_HEAT_MAX = 10000;
+      const SNAP_DISTANCE = 45; // meters; avoids sliding newly spawned cars across the grid
+
+      const el = {
+        banner: document.getElementById("banner"),
+        statusPill: document.getElementById("statusPill"),
+        statusText: document.getElementById("statusText"),
+        clock: document.getElementById("clock"),
+        progressFill: document.getElementById("progressFill"),
+        progressPct: document.getElementById("progressPct"),
+        fixedHalting: document.getElementById("fixedHalting"),
+        fixedNow: document.getElementById("fixedNow"),
+        fixedCo2: document.getElementById("fixedCo2"),
+        ppoHalting: document.getElementById("ppoHalting"),
+        ppoNow: document.getElementById("ppoNow"),
+        ppoCo2: document.getElementById("ppoCo2"),
+        chartFixedNow: document.getElementById("chartFixedNow"),
+        chartPpoNow: document.getElementById("chartPpoNow"),
+        btnStart: document.getElementById("btnStart"),
+        btnPause: document.getElementById("btnPause"),
+        btnRestart: document.getElementById("btnRestart"),
+        btnHeatmap: document.getElementById("btnHeatmap"),
+        seedSelect: document.getElementById("seedSelect"),
+        seedLabel: document.getElementById("seedLabel"),
+        errorNote: document.getElementById("errorNote"),
+        speedBtns: Array.from(document.querySelectorAll(".speed-btn")),
+      };
+
+      const state = {
+        ws: null,
+        network: null,
+        running: false,
+        done: false,
+        speed: 1,
+        seed: 23423,
+        maxSeconds: 300,
+        showHeatmap: true,
+        lastFrameTime: performance.now(),
+        frameDurationMs: 1000,
+        maps: {},
+      };
+
+      // ---------- Formatters & Helpers ----------
+      function fmtNumber(value, decimals = 2) {
+        return Number(value || 0).toLocaleString("en-US", {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
+      }
+
+      function fmtCompactCo2(grams) {
+        const g = Number(grams || 0);
+        if (g >= 1000) return `${(g / 1000).toFixed(1)}k g`;
+        return `${g.toFixed(0)} g`;
+      }
+
+      function setStatus(text, cls = "") {
+        el.statusText.textContent = text;
+        el.statusPill.className = "status-pill" + (cls ? " " + cls : "");
+        el.btnStart.disabled = state.running && !state.done;
+        el.btnPause.disabled = !state.running || state.done;
+      }
+
+      function setError(msg) {
+        el.errorNote.textContent = msg || "";
+      }
+
+      function signalStateFromChars(stateStr, indices) {
+        let hasYellow = false;
+        let hasGreen = false;
+        for (const i of indices) {
+          const ch = stateStr[i];
+          if (ch === "G" || ch === "g") hasGreen = true;
+          else if (ch === "y" || ch === "Y") hasYellow = true;
+        }
+        if (hasGreen) return "green";
+        if (hasYellow) return "yellow";
+        return "red";
+      }
+
+      function co2Intensity(co2MgS) {
+        if (co2MgS <= 0) return 0;
+        return Math.min(1, Math.max(0.08, Math.pow(co2MgS / CO2_HEAT_MAX, 0.72)));
+      }
+
+      function updateBanner(fixed, ppo) {
+        const fh = Number(fixed.avg_halting_vehicles || 0);
+        const ph = Number(ppo.avg_halting_vehicles || 0);
+        const fc = Number(fixed.total_co2_g || 0);
+        const pc = Number(ppo.total_co2_g || 0);
+
+        if (fh <= 0 || fc <= 0) {
+          el.banner.className = "banner neutral";
+          el.banner.textContent = "Waiting for first 10 s sample…";
+          return;
+        }
+
+        const waitPct = ((fh - ph) / fh) * 100;
+        const co2Pct = ((fc - pc) / fc) * 100;
+        const waitSign = waitPct >= 0 ? "−" : "+";
+        const co2Sign = co2Pct >= 0 ? "−" : "+";
+        const waitCls = waitPct >= 0 ? "good" : "bad";
+        const co2Cls = co2Pct >= 0 ? "good" : "bad";
+
+        el.banner.className = "banner";
+        el.banner.innerHTML =
+          `<span class="banner-lead">PPO vs Fixed</span>` +
+          `<div class="hero-kpi ${waitCls}">` +
+            `<div class="hero-kpi-meta">` +
+              `<span class="hero-kpi-label">Waiting cars</span>` +
+              `<span class="hero-kpi-sub">${ph.toFixed(1)} vs ${fh.toFixed(1)}</span>` +
+            `</div>` +
+            `<span class="hero-kpi-val">${waitSign}${Math.abs(waitPct).toFixed(1)}%</span>` +
+          `</div>` +
+          `<div class="hero-kpi ${co2Cls}">` +
+            `<div class="hero-kpi-meta">` +
+              `<span class="hero-kpi-label">CO₂ emissions</span>` +
+              `<span class="hero-kpi-sub">${fmtCompactCo2(pc)} vs ${fmtCompactCo2(fc)}</span>` +
+            `</div>` +
+            `<span class="hero-kpi-val">${co2Sign}${Math.abs(co2Pct).toFixed(1)}%</span>` +
+          `</div>`;
+      }
+
+      // ---------- Chart.js (Amber vs Teal with live leading endpoint dots) ----------
+      const chartCanvas = document.getElementById("waitChart");
+      const chartCtx = chartCanvas.getContext("2d");
+
+      function makeAreaGradient(ctx, rgb) {
+        const g = ctx.createLinearGradient(0, 0, 0, 110);
+        g.addColorStop(0, `rgba(${rgb}, 0.25)`);
+        g.addColorStop(1, `rgba(${rgb}, 0.01)`);
+        return g;
+      }
+
+      const leadingDotRadius = (ctx) => {
+        const len = ctx.dataset.data.length;
+        return len > 0 && ctx.dataIndex === len - 1 ? 3.8 : 0;
+      };
+
+      const lineGlowPlugin = {
+        id: "lineGlow",
+        beforeDatasetDraw(chart, args) {
+          const ds = chart.data.datasets[args.index];
+          if (!ds || !ds.borderColor) return;
+          const { ctx } = chart;
+          ctx.save();
+          ctx.shadowColor = ds.borderColor;
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+        },
+        afterDatasetDraw(chart) {
+          chart.ctx.restore();
+        },
+      };
+
+      const waitChart = new Chart(chartCtx, {
+        type: "line",
+        plugins: [lineGlowPlugin],
+        data: {
+          datasets: [
+            {
+              label: "Fixed timer",
+              data: [],
+              borderColor: "#ffaa1e",
+              backgroundColor: makeAreaGradient(chartCtx, "255, 170, 30"),
+              borderWidth: 2.2,
+              pointRadius: leadingDotRadius,
+              pointBackgroundColor: "#ffaa1e",
+              pointBorderColor: "#060b18",
+              pointBorderWidth: 1.5,
+              pointHoverRadius: 4.5,
+              tension: 0.22,
+              fill: true,
+            },
+            {
+              label: "PPO agent",
+              data: [],
+              borderColor: "#00e8d6",
+              backgroundColor: makeAreaGradient(chartCtx, "0, 232, 214"),
+              borderWidth: 2.2,
+              pointRadius: leadingDotRadius,
+              pointBackgroundColor: "#00e8d6",
+              pointBorderColor: "#060b18",
+              pointBorderWidth: 1.5,
+              pointHoverRadius: 4.5,
+              tension: 0.22,
+              fill: true,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: "nearest", axis: "x", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#070b12",
+              borderColor: "#2b3b54",
+              borderWidth: 1,
+              titleColor: "#f3f6fb",
+              bodyColor: "#cbd5e1",
+              padding: 8,
+              callbacks: {
+                title: (items) => (items.length ? `t = ${items[0].parsed.x} s` : ""),
+                label: (item) => `${item.dataset.label}: ${item.parsed.y} cars`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              type: "linear",
+              min: 0,
+              max: 300,
+              ticks: {
+                color: "#73869e",
+                stepSize: 60,
+                font: { size: 9.5, family: "JetBrains Mono, ui-monospace, monospace" },
+                callback: (v) => `${v}s`,
+              },
+              grid: { color: "rgba(148, 163, 184, 0.05)" },
+              border: { color: "#1c2738" },
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: 60,
+              ticks: {
+                color: "#73869e",
+                maxTicksLimit: 4,
+                font: { size: 9.5, family: "JetBrains Mono, ui-monospace, monospace" },
+              },
+              grid: { color: "rgba(148, 163, 184, 0.07)" },
+              border: { display: false, dash: [3, 3] },
+            },
+          },
+        },
+      });
+
+      function resetChart() {
+        waitChart.data.datasets[0].data = [];
+        waitChart.data.datasets[1].data = [];
+        waitChart.options.scales.x.max = state.maxSeconds;
+        el.chartFixedNow.textContent = "0";
+        el.chartPpoNow.textContent = "0";
+        waitChart.update("none");
+      }
+
+      function pushChartPoint(t, fixedNow, ppoNow) {
+        waitChart.data.datasets[0].data.push({ x: t, y: fixedNow });
+        waitChart.data.datasets[1].data.push({ x: t, y: ppoNow });
+        el.chartFixedNow.textContent = String(fixedNow);
+        el.chartPpoNow.textContent = String(ppoNow);
+        waitChart.update("none");
+      }
+
+      // ---------- Architectural Map Backdrop (derived from real SUMO bbox & junctions) ----------
+      function buildCityBackdrop(map, net, pane) {
+        const [minX, minY, maxX, maxY] = net.bbox;
+
+        for (let x = minX; x <= maxX; x += 50) {
+          L.polyline([[minY, x], [maxY, x]], {
+            pane,
+            color: "#1e293b",
+            weight: x % 200 === 0 ? 0.9 : 0.5,
+            opacity: x % 200 === 0 ? 0.34 : 0.16,
+            interactive: false,
+          }).addTo(map);
+        }
+        for (let y = minY; y <= maxY; y += 50) {
+          L.polyline([[y, minX], [y, maxX]], {
+            pane,
+            color: "#1e293b",
+            weight: y % 200 === 0 ? 0.9 : 0.5,
+            opacity: y % 200 === 0 ? 0.34 : 0.16,
+            interactive: false,
+          }).addTo(map);
+        }
+
+        const tlJunctions = net.junctions.filter((j) => j.type === "traffic_light");
+        const xs = Array.from(new Set(tlJunctions.map((j) => Math.round(
+          j.shape.reduce((s, p) => s + p[0], 0) / j.shape.length
+        )))).sort((a, b) => a - b);
+        const ys = Array.from(new Set(tlJunctions.map((j) => Math.round(
+          j.shape.reduce((s, p) => s + p[1], 0) / j.shape.length
+        )))).sort((a, b) => a - b);
+
+        const xSplits = [minX, ...xs, maxX];
+        const ySplits = [minY, ...ys, maxY];
+        const pad = 16;
+
+        for (let i = 0; i < xSplits.length - 1; i++) {
+          for (let j = 0; j < ySplits.length - 1; j++) {
+            const x0 = xSplits[i] + pad;
+            const x1 = xSplits[i + 1] - pad;
+            const y0 = ySplits[j] + pad;
+            const y1 = ySplits[j + 1] - pad;
+            if (x1 - x0 < 20 || y1 - y0 < 20) continue;
+            L.rectangle([[y0, x0], [y1, x1]], {
+              pane,
+              color: "#152647",
+              weight: 1,
+              fillColor: "#070e1f",
+              fillOpacity: 0.9,
+              interactive: false,
+            }).addTo(map);
+          }
+        }
+      }
+
+      // ---------- Leaflet Maps ----------
+      function createSimMap(containerId, net) {
+        const [minX, minY, maxX, maxY] = net.bbox;
+        // Use SVG renderer (not preferCanvas) so roads stay pixel-locked with
+        // DOM vehicle and signal markers on instant window resizes.
+        const map = L.map(containerId, {
+          crs: L.CRS.Simple,
+          zoomSnap: 0.05,
+          zoomDelta: 0.5,
+          minZoom: -2.5,
+          maxZoom: 3,
+          attributionControl: false,
+          preferCanvas: false,
+          zoomAnimation: false,
+        });
+
+        // Strict layer stack: city(210) < roads(250) < CO2 heat(400) < cars(450) < signals(480) < labels(490)
+        map.createPane("cityPane").style.zIndex = "210";
+        map.createPane("roadPane").style.zIndex = "250";
+        map.createPane("carPane").style.zIndex = "450";
+        map.createPane("signalPane").style.zIndex = "480";
+        map.createPane("labelPane").style.zIndex = "490";
+
+        const bounds = [[minY, minX], [maxY, maxX]];
+        map.fitBounds(bounds, { padding: [12, 12], animate: false });
+
+        buildCityBackdrop(map, net, "cityPane");
+
+        const laneById = new Map(net.lanes.map((l) => [l.id, l]));
+
+        // 1. Navy-slate road shoulders
+        for (const lane of net.lanes) {
+          const pts = lane.shape.map(([x, y]) => [y, x]);
+          L.polyline(pts, {
+            pane: "roadPane",
+            color: "#2f446b",
+            weight: 11,
+            lineCap: "butt",
+            opacity: 0.92,
+            interactive: false,
+          }).addTo(map);
+        }
+
+        // 2. Deep midnight asphalt surface
+        for (const lane of net.lanes) {
+          const pts = lane.shape.map(([x, y]) => [y, x]);
+          L.polyline(pts, {
+            pane: "roadPane",
+            color: "#101b30",
+            weight: 8,
+            lineCap: "butt",
+            opacity: 1,
+            interactive: false,
+          }).addTo(map);
+        }
+
+        // 3. Dashed centerline (offset half-lane left in right-hand traffic)
+        for (const lane of net.lanes) {
+          if (lane.shape.length < 2) continue;
+          const p0 = lane.shape[0];
+          const p1 = lane.shape[lane.shape.length - 1];
+          const dx = p1[0] - p0[0];
+          const dy = p1[1] - p0[1];
+          const len = Math.hypot(dx, dy);
+          if (len < 1) continue;
+          const lx = (-dy / len) * (lane.width * 0.5);
+          const ly = (dx / len) * (lane.width * 0.5);
+          const linePts = lane.shape.map(([x, y]) => [y + ly, x + lx]);
+          L.polyline(linePts, {
+            pane: "roadPane",
+            color: "#6b85b3",
+            weight: 1,
+            dashArray: "5 7",
+            opacity: 0.36,
+            interactive: false,
+          }).addTo(map);
+        }
+
+        // 4. Intersection pads + real SUMO traffic-light junction IDs (A0, A1, B0, B1)
+        for (const j of net.junctions) {
+          if (j.type !== "traffic_light") continue;
+          const poly = j.shape.map(([x, y]) => [y, x]);
+          L.polygon(poly, {
+            pane: "roadPane",
+            color: "#2f446b",
+            weight: 1.1,
+            fillColor: "#142038",
+            fillOpacity: 1,
+            interactive: false,
+          }).addTo(map);
+
+          // Offset junction ID cleanly into the open corner beside each real junction
+          const cx = j.shape.reduce((s, p) => s + p[0], 0) / j.shape.length;
+          const cy = j.shape.reduce((s, p) => s + p[1], 0) / j.shape.length;
+          L.marker([cy + 27, cx + 29], {
+            pane: "labelPane",
+            interactive: false,
+            icon: L.divIcon({
+              className: "junc-label",
+              html: j.id,
+              iconSize: [24, 14],
+              iconAnchor: [12, 7],
+            }),
+          }).addTo(map);
+        }
+
+        // 5. Vivid CO2 emissions thermal plume (Violet -> Magenta -> Orange)
+        const heatLayer = L.heatLayer([], {
+          radius: 28,
+          blur: 20,
+          maxZoom: 2,
+          minOpacity: 0.28,
+          max: 1.0,
+          gradient: {
+            0.14: "#4c1d95",
+            0.36: "#9333ea",
+            0.58: "#e81cff",
+            0.80: "#ff5a1f",
+            1.00: "#ffb74d",
+          },
+        }).addTo(map);
+
+        // 6. Stop bars + distinct 3-lens signal housings separated cleanly on each approach curb
+        const lightMarkers = net.lights.map((light) => {
+          const lane = laneById.get(light.lane_id);
+          let ux = 1, uy = 0;
+          if (lane && lane.shape.length >= 2) {
+            const a = lane.shape[lane.shape.length - 2];
+            const b = lane.shape[lane.shape.length - 1];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const len = Math.hypot(dx, dy) || 1;
+            ux = dx / len;
+            uy = dy / len;
+          }
+          const rx = uy;
+          const ry = -ux;
+          const halfBar = 1.9;
+          L.polyline(
+            [
+              [light.y - ry * halfBar, light.x - rx * halfBar],
+              [light.y + ry * halfBar, light.x + rx * halfBar],
+            ],
+            {
+              pane: "roadPane",
+              color: "#e2e8f0",
+              weight: 2.2,
+              opacity: 0.9,
+              interactive: false,
+            }
+          ).addTo(map);
+
+          // Place each signal head cleanly on its own approach curb corner (zero overlap between arms)
+          const sigX = light.x + rx * 13.5 - ux * 11.5;
+          const sigY = light.y + ry * 13.5 - uy * 11.5;
+          const marker = L.marker([sigY, sigX], {
+            pane: "signalPane",
+            interactive: false,
+            icon: L.divIcon({
+              className: "sig-icon",
+              html:
+                `<div class="sig-housing state-red">` +
+                `<span class="sig-lens lens-r"></span>` +
+                `<span class="sig-lens lens-y"></span>` +
+                `<span class="sig-lens lens-g"></span>` +
+                `</div>`,
+              iconSize: [8, 18],
+              iconAnchor: [4, 9],
+            }),
+          }).addTo(map);
+
+          return { meta: light, marker, stateName: "red" };
+        });
+
+        const carLayer = L.layerGroup().addTo(map);
+
+        const ro = new ResizeObserver(() => {
+          map.invalidateSize({ animate: false });
+          map.fitBounds(bounds, { padding: [12, 12], animate: false });
+        });
+        ro.observe(document.getElementById(containerId));
+
+        return {
+          map,
+          bounds,
+          heatLayer,
+          lastHeatPoints: [],
+          lightMarkers,
+          carLayer,
+          cars: new Map(),
+        };
+      }
+
+      function clearSimMap(view) {
+        for (const car of view.cars.values()) {
+          view.carLayer.removeLayer(car.marker);
+        }
+        view.cars.clear();
+        view.lastHeatPoints = [];
+        view.heatLayer.setLatLngs([]);
+      }
+
+      function updateVehicleVisual(rec) {
+        const node = rec.marker.getElement();
+        if (!node) return;
+        const body = node.firstElementChild;
+        if (!body) return;
+        body.className = rec.stopped ? "veh-body stopped" : "veh-body moving";
+        body.style.transform = `rotate(${rec.angleDeg.toFixed(1)}deg)`;
+      }
+
+      function applySideFrame(view, side) {
+        const lights = side.lights || {};
+        for (const item of view.lightMarkers) {
+          const s = lights[item.meta.ts_id];
+          if (!s) continue;
+          const nextState = signalStateFromChars(s, item.meta.indices);
+          if (nextState !== item.stateName) {
+            item.stateName = nextState;
+            const node = item.marker.getElement();
+            if (node && node.firstElementChild) {
+              node.firstElementChild.className = `sig-housing state-${nextState}`;
+            }
+          }
+        }
+
+        const seen = new Set();
+        const heatPoints = [];
+        for (const v of side.vehicles || []) {
+          const [id, x, y, stopped, co2] = v;
+          seen.add(id);
+
+          if (co2 > 0) {
+            heatPoints.push([y, x, co2Intensity(co2)]);
+          }
+
+          let rec = view.cars.get(id);
+          if (!rec) {
+            const cls = stopped ? "veh-body stopped" : "veh-body moving";
+            const marker = L.marker([y, x], {
+              pane: "carPane",
+              interactive: false,
+              icon: L.divIcon({
+                className: "veh-icon",
+                html: `<div class="${cls}"></div>`,
+                iconSize: [13, 7],
+                iconAnchor: [6.5, 3.5],
+              }),
+            }).addTo(view.carLayer);
+            rec = {
+              marker,
+              fromX: x,
+              fromY: y,
+              toX: x,
+              toY: y,
+              angleDeg: 0,
+              stopped: Boolean(stopped),
+            };
+            view.cars.set(id, rec);
+          } else {
+            const cur = rec.marker.getLatLng();
+            const dx = x - cur.lng;
+            const dy = y - cur.lat;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > SNAP_DISTANCE) {
+              rec.fromX = x;
+              rec.fromY = y;
+              rec.marker.setLatLng([y, x]);
+            } else {
+              rec.fromX = cur.lng;
+              rec.fromY = cur.lat;
+              if (dist > 0.25) {
+                rec.angleDeg = (Math.atan2(-dy, dx) * 180) / Math.PI;
+              }
+            }
+            rec.toX = x;
+            rec.toY = y;
+            rec.stopped = Boolean(stopped);
+            updateVehicleVisual(rec);
+          }
+        }
+
+        for (const [id, rec] of view.cars.entries()) {
+          if (!seen.has(id)) {
+            view.carLayer.removeLayer(rec.marker);
+            view.cars.delete(id);
+          }
+        }
+
+        view.lastHeatPoints = heatPoints;
+        view.heatLayer.setLatLngs(state.showHeatmap ? heatPoints : []);
+      }
+
+      function animateCars(now) {
+        if (state.maps.fixed && state.maps.ppo) {
+          const alpha = Math.min(1, Math.max(0, (now - state.lastFrameTime) / state.frameDurationMs));
+          for (const view of [state.maps.fixed, state.maps.ppo]) {
+            for (const rec of view.cars.values()) {
+              const x = rec.fromX + (rec.toX - rec.fromX) * alpha;
+              const y = rec.fromY + (rec.toY - rec.fromY) * alpha;
+              rec.marker.setLatLng([y, x]);
+            }
+          }
+        }
+        requestAnimationFrame(animateCars);
+      }
+
+      function updateCounters(msg) {
+        const fixed = msg.fixed;
+        const ppo = msg.ppo;
+
+        el.fixedHalting.textContent = fmtNumber(fixed.avg_halting_vehicles, 2);
+        el.fixedNow.textContent = `now: ${fixed.halting_now} stopped`;
+        el.fixedCo2.textContent = fmtNumber(fixed.total_co2_g, 2);
+
+        el.ppoHalting.textContent = fmtNumber(ppo.avg_halting_vehicles, 2);
+        el.ppoNow.textContent = `now: ${ppo.halting_now} stopped`;
+        el.ppoCo2.textContent = fmtNumber(ppo.total_co2_g, 2);
+
+        const pct = Math.min(100, Math.round((msg.t / state.maxSeconds) * 100));
+        el.clock.textContent = `${msg.t} / ${state.maxSeconds} s`;
+        el.progressFill.style.width = `${Math.min(100, (msg.t / state.maxSeconds) * 100)}%`;
+        el.progressPct.textContent = `${pct}%`;
+
+        updateBanner(fixed, ppo);
+      }
+
+      function setSpeedUI(speed) {
+        state.speed = speed;
+        state.frameDurationMs = 1000 / speed;
+        for (const btn of el.speedBtns) {
+          btn.classList.toggle("active", Number(btn.dataset.speed) === speed);
+        }
+      }
+
+      function sendCmd(payload) {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify(payload));
+        }
+      }
+
+      // ---------- WebSocket ----------
+      function connectWebSocket() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        state.ws = ws;
+
+        ws.addEventListener("open", () => {
+          setError("");
+          setStatus("Starting", "live");
+        });
+
+        ws.addEventListener("message", (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "init") {
+            state.seed = msg.seed;
+            state.maxSeconds = msg.max_seconds || 300;
+            state.running = Boolean(msg.running);
+            state.done = false;
+            el.seedSelect.value = String(state.seed);
+            el.seedLabel.textContent = `seed ${state.seed}`;
+            setSpeedUI(msg.speed || state.speed);
+            clearSimMap(state.maps.fixed);
+            clearSimMap(state.maps.ppo);
+            resetChart();
+            applySideFrame(state.maps.fixed, msg.fixed);
+            applySideFrame(state.maps.ppo, msg.ppo);
+            updateCounters(msg);
+            setError("");
+            setStatus(state.running ? "Live" : "Paused", state.running ? "live" : "paused");
+          } else if (msg.type === "frame") {
+            state.lastFrameTime = performance.now();
+            state.frameDurationMs = 1000 / state.speed;
+            applySideFrame(state.maps.fixed, msg.fixed);
+            applySideFrame(state.maps.ppo, msg.ppo);
+            updateCounters(msg);
+            pushChartPoint(msg.t, msg.fixed.halting_now, msg.ppo.halting_now);
+            if (!msg.done && state.running) {
+              setStatus("Live", "live");
+            }
+          } else if (msg.type === "done") {
+            state.running = false;
+            state.done = true;
+            updateCounters(msg);
+            setStatus("Finished", "done");
+          } else if (msg.type === "status") {
+            state.running = Boolean(msg.running);
+            state.done = Boolean(msg.done);
+            state.seed = msg.seed;
+            setSpeedUI(msg.speed);
+            el.seedLabel.textContent = `seed ${state.seed}`;
+            if (state.done) setStatus("Finished", "done");
+            else setStatus(state.running ? "Live" : "Paused", state.running ? "live" : "paused");
+          } else if (msg.type === "error") {
+            setError(msg.message || "Simulation error.");
+            setStatus("Error", "error");
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          state.running = false;
+          setStatus("Disconnected", "error");
+        });
+
+        ws.addEventListener("error", () => {
+          setError("WebSocket connection error.");
+          setStatus("Error", "error");
+        });
+      }
+
+      // ---------- Controls ----------
+      el.btnStart.addEventListener("click", () => sendCmd({ type: "start" }));
+      el.btnPause.addEventListener("click", () => sendCmd({ type: "pause" }));
+      el.btnRestart.addEventListener("click", () => {
+        sendCmd({ type: "restart", seed: Number(el.seedSelect.value), auto_start: true });
+      });
+
+      el.btnHeatmap.addEventListener("click", () => {
+        state.showHeatmap = !state.showHeatmap;
+        el.btnHeatmap.classList.toggle("toggle-on", state.showHeatmap);
+        el.btnHeatmap.textContent = state.showHeatmap ? "CO₂ on" : "CO₂ off";
+        for (const view of [state.maps.fixed, state.maps.ppo]) {
+          if (view) {
+            view.heatLayer.setLatLngs(state.showHeatmap ? view.lastHeatPoints : []);
+          }
+        }
+      });
+
+      for (const btn of el.speedBtns) {
+        btn.addEventListener("click", () => {
+          const speed = Number(btn.dataset.speed);
+          setSpeedUI(speed);
+          sendCmd({ type: "speed", speed });
+        });
+      }
+
+      el.seedSelect.addEventListener("change", () => {
+        const seed = Number(el.seedSelect.value);
+        el.seedLabel.textContent = `seed ${seed}`;
+        sendCmd({ type: "seed", seed });
+      });
+
+      // ---------- Boot ----------
+      async function boot() {
+        try {
+          const res = await fetch("/api/network");
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const net = await res.json();
+          state.network = net;
+          state.maxSeconds = net.max_seconds || 300;
+          state.maps.fixed = createSimMap("mapFixed", net);
+          state.maps.ppo = createSimMap("mapPpo", net);
+          requestAnimationFrame(animateCars);
+          connectWebSocket();
+        } catch (err) {
+          setError(`Failed to load network: ${err.message}`);
+          setStatus("Error", "error");
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

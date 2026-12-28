@@ -7,3 +7,5 @@ pettingzoo==1.24.3
 torch==2.15.0
 supersuit==3.11.0
 matplotlib==3.11.2
+fastapi==0.168.5
+uvicorn[standard]==0.58.0

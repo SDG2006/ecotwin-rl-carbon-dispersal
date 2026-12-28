@@ -39,3 +39,7 @@ Result: with fixed-timer lights, average waiting cars = 49.10 and total CO2 = 58
 
 - Built: added the trained PPO model so others can reproduce the results
 - Learned: keep the model with the code that evaluates it
+
+## Day 9 - Live dashboard
+
+- Built: live fixed timer vs PPO dashboard with FastAPI, WebSockets and a CO2 heatmap
